@@ -727,7 +727,7 @@
   <div class="section-sub">Log each cleaning, then send the day's report to the client as a formatted email. Only you can see this tab.</div>
   <div class="filter-row">
     <div class="form-group"><label>Client</label>
-      <select id="rep-client" onchange="renderReports()"><option value="dwellish">Dwellish</option></select>
+      <select id="rep-client" onchange="repClearForm(true);renderReports()"><option value="dwellish">Dwellish</option><option value="thomas">Thomas</option><option value="noble">Noble Chicago</option></select>
     </div>
     <div class="form-group"><label>Report date</label><input type="date" id="rep-date" onchange="document.getElementById('rep-row-date').value=this.value;renderReports()"></div>
   </div>
@@ -4432,6 +4432,20 @@ const REPORT_CLIENTS = {
     greetingName: 'Stephanie',
     to: 'stephanie@dwellish.com',
     cc: ['Greg@dreamchi.org', 'rachel@dwellish.com']
+  },
+  thomas: {
+    name: 'Thomas',
+    propertyPrefix: 'Thomas',
+    greetingName: 'Thomas',
+    to: 'contact@wabbles.llc',
+    cc: ['Greg@dreamchi.org']
+  },
+  noble: {
+    name: 'Noble Chicago',
+    propertyPrefix: 'Noble',
+    greetingName: 'Theodora',
+    to: 'noblechicago@gmail.com',
+    cc: ['Greg@dreamchi.org']
   }
 };
 const REPORT_SIGNATURE = ['Jeinna Louise Perez', 'Quality Control Assistant'];
@@ -4459,7 +4473,7 @@ function repMonthLabel(iso) {
 function repMonthKey(client, iso) { return `__report__${client}__${String(iso).slice(0, 7)}`; }
 function repRows(client, iso) {
   return ((db.billingMisc && db.billingMisc[repMonthKey(client, iso)]) || []).slice()
-    .sort((a, b) => a.date.localeCompare(b.date) || String(a.property).localeCompare(String(b.property)));
+    .sort((a, b) => b.date.localeCompare(a.date) || String(a.property).localeCompare(String(b.property)));
 }
 function repSafeLink(url) { return /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : ''; }
 // "None", "N/A", "Nothing on the report"… count as no issue
@@ -4469,7 +4483,9 @@ function repHasIssue(text) {
 }
 function repNeedsSupplies(text) {
   const t = String(text || '').trim();
-  return !!t && !/^(none|n\/?a|no|-+|nothing\.?)$/i.test(t);
+  if (!t || /^(none|n\/?a|no|-+|nothing\.?)$/i.test(t)) return false;
+  // "Everything full", "All stocked", "Fully stocked", "No supplies needed"… mean nothing is needed
+  return !/(everything|all)\s+(is\s+|are\s+)?(full|stocked|good)|fully\s+stocked|no\s+supplies/i.test(t);
 }
 
 function repDefaultMessage(client, iso) {
@@ -4593,7 +4609,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
     String(message || '').trim(), '',
     `${c.name} cleaning report: ${repLongDate(iso)}`,
     ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${num(r.towels)} towels; supplies: ${blank(r.supplies) || 'None'}; issues: ${blank(r.issues) || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
-    '', `${repMonthLabel(iso)}: ${monthRows.length} cleanings, ${monthTowels} towels so far`,
+    '', `${repMonthLabel(iso)}: ${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'}, ${monthTowels} towels so far`,
     ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${num(r.towels)} towels; issues: ${blank(r.issues) || 'None'}`),
     '', 'Best regards,', ...REPORT_SIGNATURE
   ].join('\n');
@@ -4808,7 +4824,7 @@ function openReportGmail() {
 // Change BUILD_ID every time a new version is uploaded to GitHub. Open tabs check the live
 // file now and then; when its BUILD_ID differs, they show a "Refresh" notice so nobody keeps
 // working on an old copy of the system.
-const BUILD_ID = '2026-12-21e';
+const BUILD_ID = '2026-12-22c';
 const VERSION_CHECK_EVERY = 10 * 60 * 1000; // 10 minutes
 
 function showUpdateBanner() {
