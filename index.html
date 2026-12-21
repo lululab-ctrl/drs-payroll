@@ -404,6 +404,18 @@
   .chat-sender { font-size: 11px; font-weight: 600; color: var(--text-muted); padding: 0 4px; }
 
 
+  /* Client reports */
+  .rep-grid { display:grid; grid-template-columns: 1fr 1fr 1fr; gap:16px; }
+  .rep-grid .full { grid-column: 1 / -1; }
+  .rep-grid textarea { min-height: 64px; resize: vertical; }
+  tr.rep-row-today td { background: rgba(144,224,239,0.06); }
+  .rep-send { display:grid; grid-template-columns: 90px 1fr auto; gap:8px 12px; align-items:center; font-size:13px; margin-bottom:16px; }
+  .rep-send .k { color: var(--text-muted); font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; }
+  .rep-send .v { font-family:'DM Mono',monospace; color: var(--text); word-break: break-all; }
+  .rep-steps { color: var(--text-muted); font-size:13px; line-height:1.7; margin: 4px 0 16px; padding-left: 18px; }
+  #rep-preview { width:100%; border:1px solid var(--border); border-radius:10px; background:#eef3f6; min-height:420px; display:block; }
+  @media (max-width: 800px) { .rep-grid { grid-template-columns: 1fr; } .rep-send { grid-template-columns: 70px 1fr; } .rep-send button { grid-column: 2; justify-self:start; } }
+
   /* Segmented toggle (Payroll property filter) */
   .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface2); }
   .seg-btn { background:none; border:none; border-right:1px solid var(--border); color:var(--text-muted); font-family:'DM Sans',sans-serif; font-size:12px; font-weight:600; padding:10px 14px; cursor:pointer; white-space:nowrap; transition:all 0.15s; }
@@ -702,6 +714,67 @@
   </div>
 </div>
 
+<!-- CLIENT REPORTS (admin only) -->
+<div id="page-reports" class="page">
+  <div class="section-title">Client Reports</div>
+  <div class="section-sub">Log each cleaning, then send the day's report to the client as a formatted email. Only you can see this tab.</div>
+  <div class="filter-row">
+    <div class="form-group"><label>Client</label>
+      <select id="rep-client" onchange="renderReports()"><option value="dwellish">Dwellish</option></select>
+    </div>
+    <div class="form-group"><label>Report date</label><input type="date" id="rep-date" onchange="document.getElementById('rep-row-date').value=this.value;renderReports()"></div>
+  </div>
+
+  <div class="card" id="rep-form-card" style="margin-bottom:24px;">
+    <div class="card-title" id="rep-form-title">Add a cleaning</div>
+    <div class="rep-grid">
+      <div class="form-group"><label>Date</label><input type="date" id="rep-row-date"></div>
+      <div class="form-group"><label>Property</label><input type="text" id="rep-row-property" name="rep-row-property" list="rep-property-list" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="e.g. Fullerton"><datalist id="rep-property-list"></datalist></div>
+      <div class="form-group"><label># of towels</label><input type="number" id="rep-row-towels" min="0" step="1" placeholder="0"></div>
+      <div class="form-group full"><label>Report link</label><input type="url" id="rep-row-link" name="rep-row-link" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="https://portal.breezeway.io/task/report/…"></div>
+      <div class="form-group"><label>Supplies needed</label><input type="text" id="rep-row-supplies" name="rep-row-supplies" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="None"></div>
+      <div class="form-group" style="grid-column: span 2;"><label>Issues / damages</label><textarea id="rep-row-issues" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Nothing on the report"></textarea></div>
+    </div>
+    <div style="display:flex;gap:12px;margin-top:18px;">
+      <button class="btn btn-green" id="rep-save-btn" onclick="saveReportRow()">+ Add cleaning</button>
+      <button class="btn btn-secondary" id="rep-cancel-btn" style="display:none;" onclick="repClearForm(true)">Cancel edit</button>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom:24px;">
+    <div class="card-title">Cleanings in <span id="rep-month-label"></span></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Date</th><th>Property</th><th>Report</th><th>Towels</th><th>Supplies needed</th><th>Issues / damages</th><th></th></tr></thead>
+        <tbody id="rep-rows-body"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">Email</div>
+    <div class="section-sub" id="rep-day-count" style="margin-bottom:16px;"></div>
+    <div class="rep-send">
+      <span class="k">To</span><span class="v" id="rep-to"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-to')">Copy</button>
+      <span class="k">CC</span><span class="v" id="rep-cc"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-cc')">Copy</button>
+      <span class="k">Subject</span><span class="v" id="rep-subject"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-subject')">Copy</button>
+    </div>
+    <div class="form-group" style="margin-bottom:16px;"><label>Message</label>
+      <textarea id="rep-message" rows="7" style="resize:vertical;line-height:1.5;" oninput="repMessageDirty=true;renderReportPreview()"></textarea>
+    </div>
+    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
+      <button class="btn" onclick="copyReportEmail()">1 · Copy email</button>
+      <button class="btn btn-green" onclick="openReportGmail()">2 · Open Gmail draft</button>
+    </div>
+    <ol class="rep-steps">
+      <li>Copy email copies the report below, formatting included.</li>
+      <li>Open Gmail draft opens a new email with To, CC and Subject already filled in.</li>
+      <li>Click in the message area, paste (Cmd+V), check it, then send.</li>
+    </ol>
+    <iframe id="rep-preview" title="Email preview"></iframe>
+  </div>
+</div>
+
 <!-- CHANGE PASSWORD MODAL -->
 <div id="changepw-modal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:9999;align-items:center;justify-content:center;">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:28px;width:400px;max-width:95vw;">
@@ -832,7 +905,7 @@ function activateApp(user, role) {
   let lastPage = 'dashboard';
   try {
     const saved = sessionStorage.getItem(LAST_PAGE_KEY);
-    const validPages = ['dashboard','form','summary','payroll','billing','database'];
+    const validPages = ['dashboard','form','summary','payroll','billing','database'].concat(isAdmin() ? ['reports'] : []);
     if (saved && validPages.includes(saved)) lastPage = saved;
   } catch(e) {}
   showPage(lastPage);
@@ -1012,6 +1085,7 @@ function doLogout(timedOut = false) {
   Object.assign(tabState.database, { subTab:'db-employees', empFilter:'', propFilter:'', billingFilter:'' });
   try { sessionStorage.removeItem(TAB_STATE_KEY); } catch(e) {}
   currentPageId = null;
+  repEditing = null; repMessageFor = '';
   // Clear all visible fields so they don't bleed into the next session
   const safeSet = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
   const safeHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -1047,6 +1121,7 @@ function buildNav() {
     { id: 'billing',    label: 'Billing' },
     { id: 'database',   label: 'Database' },
   ];
+  if (isAdmin()) tabs.push({ id: 'reports', label: 'Reports' });
   document.getElementById('main-nav').innerHTML = tabs.map(t =>
     `<button class="nav-btn" id="navbtn-${t.id}" onclick="showPage('${t.id}')">${t.label}</button>`
   ).join('');
@@ -2132,6 +2207,7 @@ let currentPageId = null;
 // NAVIGATION
 // ==========================================
 function showPage(id) {
+  if (id === 'reports' && !isAdmin()) id = 'dashboard';
   // Save state (including scroll position) of the page we're leaving
   if (currentPageId) saveTabState(currentPageId);
 
@@ -2183,6 +2259,9 @@ function showPage(id) {
     renderActivityLog();
     markActivitySeen();
     restoreTabState('activity');
+  }
+  if (id === 'reports') {
+    initReports();
   }
 }
 
@@ -4342,12 +4421,368 @@ async function seedAllEntries() {
 }
 
 // ==========================================
+// CLIENT REPORTS (admin only) — daily cleaning report emails
+// ==========================================
+// Rows are saved in billing_misc under "__report__<client>__<YYYY-MM>", one record per month,
+// so no new Supabase table is needed. To add another client later, add it to REPORT_CLIENTS.
+const REPORT_CLIENTS = {
+  dwellish: {
+    name: 'Dwellish',
+    propertyPrefix: 'Dwellish',
+    greetingName: 'Stephanie',
+    to: 'stephanie@dwellish.com',
+    cc: ['Greg@dreamchi.org', 'rachel@dwellish.com']
+  }
+};
+const REPORT_SIGNATURE = ['Jeinna Louise Perez', 'Quality Control Assistant', 'Dream Rental Solutions, LLC'];
+
+let repEditing = null;          // { id, monthKey } while editing a saved row
+let repMessageDirty = false;    // true once the message has been edited by hand
+let repMessageFor = '';         // client|date the current message text was written for
+let repEmailHtml = '';          // last built email (HTML)
+let repEmailText = '';          // last built email (plain text)
+
+function escHtml(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function repTodayISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+function repLongDate(iso) {
+  return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }) : '';
+}
+function repShortDate(iso) {
+  return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
+}
+function repMonthLabel(iso) {
+  return iso ? new Date(iso + 'T00:00:00').toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : '';
+}
+function repMonthKey(client, iso) { return `__report__${client}__${String(iso).slice(0, 7)}`; }
+function repRows(client, iso) {
+  return ((db.billingMisc && db.billingMisc[repMonthKey(client, iso)]) || []).slice()
+    .sort((a, b) => a.date.localeCompare(b.date) || String(a.property).localeCompare(String(b.property)));
+}
+function repSafeLink(url) { return /^https?:\/\//i.test(String(url || '').trim()) ? String(url).trim() : ''; }
+// "None", "N/A", "Nothing on the report"… count as no issue
+function repHasIssue(text) {
+  const t = String(text || '').trim();
+  return !!t && !/^(none|n\/?a|no|nope|-+|nothing( on the report| to report)?\.?|no issues?\.?)$/i.test(t);
+}
+function repNeedsSupplies(text) {
+  const t = String(text || '').trim();
+  return !!t && !/^(none|n\/?a|no|-+|nothing\.?)$/i.test(t);
+}
+
+function repDefaultMessage(client, iso) {
+  const c = REPORT_CLIENTS[client];
+  return `Hi ${c.greetingName},\n\n` +
+    `I hope you're doing well. Below is the cleaning report for ${repLongDate(iso).replace(/, \d{4}$/, '')}. ` +
+    `Please take a look when you have a moment, and let us know if you have any questions or need anything else.\n\n` +
+    `Thank you, and have a great day!`;
+}
+
+// Builds the email as HTML with inline styles only, so it survives being pasted into Gmail/Outlook.
+function buildReportEmail(client, iso, message, dayRows, monthRows) {
+  const c = REPORT_CLIENTS[client];
+  const F = "font-family:Arial,Helvetica,sans-serif;";
+  const ink = '#1d2b34', muted = '#5d7280', line = '#dfe7ec', navy = '#0b2a3c', teal = '#1d8aa8', tint = '#eef8fb';
+  const th = `${F}font-size:11px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:${muted};text-align:left;padding:10px 12px;border-bottom:2px solid ${line};background:#f6f9fb;`;
+  const td = `${F}font-size:14px;color:${ink};padding:12px;border-bottom:1px solid ${line};vertical-align:top;`;
+  const link = u => { const s = repSafeLink(u); return s ? `<a href="${escHtml(s)}" style="color:${teal};text-decoration:underline;white-space:nowrap;">View report</a>` : `<span style="color:${muted};">—</span>`; };
+  const issueCell = t => repHasIssue(t)
+    ? `<td style="${td}background:#fff6e5;"><span style="color:#9a5b00;font-weight:bold;">${escHtml(t)}</span></td>`
+    : `<td style="${td}color:${muted};">${escHtml(String(t || '').trim() || 'None')}</td>`;
+  const suppliesCell = t => repNeedsSupplies(t)
+    ? `<td style="${td}font-weight:bold;">${escHtml(t)}</td>`
+    : `<td style="${td}color:${muted};">${escHtml(String(t || '').trim() || 'None')}</td>`;
+  const num = n => (n === '' || n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Number(n));
+
+  const towels = dayRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
+  const issues = dayRows.filter(r => repHasIssue(r.issues)).length;
+  const supplies = dayRows.filter(r => repNeedsSupplies(r.supplies)).length;
+  const stat = (value, label) =>
+    `<td width="33%" style="${F}padding:14px 10px;text-align:center;border:1px solid ${line};background:#ffffff;">
+       <div style="${F}font-size:24px;font-weight:bold;color:${navy};line-height:1.1;">${value}</div>
+       <div style="${F}font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:${muted};padding-top:4px;">${label}</div></td>`;
+
+  const paras = String(message || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
+    .map(p => `<p style="${F}font-size:15px;line-height:1.6;color:${ink};margin:0 0 14px;">${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+
+  const dayTable = dayRows.length
+    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${line};">
+        <tr><th style="${th}">Property</th><th style="${th}">Towels</th><th style="${th}">Supplies needed</th><th style="${th}">Issues / damages</th><th style="${th}">Report</th></tr>
+        ${dayRows.map(r => `<tr><td style="${td}font-weight:bold;">${escHtml(r.property)}</td><td style="${td}">${num(r.towels)}</td>${suppliesCell(r.supplies)}${issueCell(r.issues)}<td style="${td}">${link(r.link)}</td></tr>`).join('')}
+      </table>`
+    : `<p style="${F}font-size:14px;color:${muted};margin:0;">No cleanings were logged for this day.</p>`;
+
+  const monthTotalTowels = monthRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
+  const tdS = `${F}font-size:13px;color:${ink};padding:9px 10px;border-bottom:1px solid ${line};vertical-align:top;`;
+  const monthTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${line};">
+      <tr><th style="${th}">Date</th><th style="${th}">Property</th><th style="${th}">Towels</th><th style="${th}">Supplies</th><th style="${th}">Issues / damages</th><th style="${th}">Report</th></tr>
+      ${monthRows.map(r => {
+        const today = r.date === iso;
+        const bg = today ? `background:${tint};` : '';
+        const issue = repHasIssue(r.issues) ? `<span style="color:#9a5b00;font-weight:bold;">${escHtml(r.issues)}</span>` : `<span style="color:${muted};">${escHtml(String(r.issues || '').trim() || 'None')}</span>`;
+        const sup = repNeedsSupplies(r.supplies) ? escHtml(r.supplies) : `<span style="color:${muted};">${escHtml(String(r.supplies || '').trim() || 'None')}</span>`;
+        return `<tr><td style="${tdS}${bg}white-space:nowrap;${today ? 'font-weight:bold;' : ''}">${escHtml(repShortDate(r.date))}</td><td style="${tdS}${bg}">${escHtml(r.property)}</td><td style="${tdS}${bg}">${num(r.towels)}</td><td style="${tdS}${bg}">${sup}</td><td style="${tdS}${bg}">${issue}</td><td style="${tdS}${bg}">${link(r.link)}</td></tr>`;
+      }).join('')}
+      <tr><td colspan="2" style="${F}font-size:13px;font-weight:bold;color:${navy};padding:10px;background:#f6f9fb;">Month to date: ${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'}</td>
+          <td colspan="4" style="${F}font-size:13px;font-weight:bold;color:${navy};padding:10px;background:#f6f9fb;">${monthTotalTowels} towels</td></tr>
+    </table>`;
+
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#eef3f6;" bgcolor="#eef3f6">
+  <tr><td align="center" style="padding:24px 12px;">
+    <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:680px;background:#ffffff;border:1px solid ${line};" bgcolor="#ffffff">
+      <tr><td style="background:${navy};padding:22px 28px;" bgcolor="${navy}">
+        <div style="${F}font-size:11px;font-weight:bold;letter-spacing:.18em;text-transform:uppercase;color:#90E0EF;">Dream Rental Solutions</div>
+        <div style="${F}font-size:22px;font-weight:bold;color:#ffffff;padding-top:6px;">${escHtml(c.name)} Cleaning Report</div>
+        <div style="${F}font-size:14px;color:#c9dde6;padding-top:4px;">${escHtml(repLongDate(iso))}</div>
+      </td></tr>
+      <tr><td style="padding:26px 28px 6px;">${paras}</td></tr>
+      <tr><td style="padding:6px 28px 4px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>
+          ${stat(dayRows.length, dayRows.length === 1 ? 'Property cleaned' : 'Properties cleaned')}${stat(towels, 'Towels')}${stat(issues, issues === 1 ? 'Issue reported' : 'Issues reported')}
+        </tr></table>
+        ${supplies ? `<p style="${F}font-size:13px;color:#9a5b00;margin:10px 0 0;">Supplies are needed at ${supplies} ${supplies === 1 ? 'property' : 'properties'}. See the table below.</p>` : ''}
+      </td></tr>
+      <tr><td style="padding:22px 28px 8px;">
+        <div style="${F}font-size:16px;font-weight:bold;color:${navy};padding-bottom:10px;">${escHtml(repLongDate(iso))}</div>
+        ${dayTable}
+      </td></tr>
+      <tr><td style="padding:26px 28px 8px;">
+        <div style="${F}font-size:16px;font-weight:bold;color:${navy};padding-bottom:4px;">${escHtml(repMonthLabel(iso))}: all cleanings so far</div>
+        <div style="${F}font-size:12px;color:${muted};padding-bottom:10px;">Today's ${dayRows.length === 1 ? 'row is' : 'rows are'} highlighted.</div>
+        ${monthTable}
+      </td></tr>
+      <tr><td style="padding:26px 28px 28px;">
+        <p style="${F}font-size:15px;line-height:1.6;color:${ink};margin:0;">Best regards,</p>
+        <p style="${F}font-size:15px;line-height:1.5;color:${ink};margin:8px 0 0;"><strong>${escHtml(REPORT_SIGNATURE[0])}</strong><br>
+          <span style="color:${muted};">${escHtml(REPORT_SIGNATURE[1])}</span><br>
+          <span style="color:${muted};">${escHtml(REPORT_SIGNATURE[2])}</span></p>
+      </td></tr>
+    </table>
+  </td></tr>
+</table>`;
+
+  const text = [
+    String(message || '').trim(), '',
+    `${c.name} cleaning report: ${repLongDate(iso)}`,
+    ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${num(r.towels)} towels; supplies: ${String(r.supplies || '').trim() || 'None'}; issues: ${String(r.issues || '').trim() || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
+    '', `${repMonthLabel(iso)}: ${monthRows.length} cleanings, ${monthTotalTowels} towels so far`,
+    ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${num(r.towels)} towels; issues: ${String(r.issues || '').trim() || 'None'}`),
+    '', 'Best regards,', ...REPORT_SIGNATURE
+  ].join('\n');
+
+  return { html, text };
+}
+
+function repSubject(client, iso) { return `${REPORT_CLIENTS[client].name} Cleaning Report: ${repLongDate(iso)}`; }
+
+// ── Page ──
+function initReports() {
+  if (!isAdmin()) return;
+  const dateEl = document.getElementById('rep-date');
+  if (!dateEl.value) dateEl.value = repTodayISO();
+  const rowDate = document.getElementById('rep-row-date');
+  if (!rowDate.value) rowDate.value = dateEl.value;
+  renderReports();
+}
+
+function renderReports() {
+  if (!isAdmin()) return;
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const c = REPORT_CLIENTS[client];
+  const iso = document.getElementById('rep-date').value || repTodayISO();
+
+  // Property suggestions: this client's properties from the database, plus ones used before
+  const prefix = c.propertyPrefix.toLowerCase();
+  const names = new Set();
+  [...db.billingRates.map(b => b.property), ...db.employees.map(e => e.property)].forEach(p => {
+    if (String(p).toLowerCase().startsWith(prefix + ' ')) names.add(String(p).slice(prefix.length + 1).trim());
+  });
+  Object.keys(db.billingMisc || {}).filter(k => k.startsWith(`__report__${client}__`))
+    .forEach(k => (db.billingMisc[k] || []).forEach(r => r.property && names.add(r.property)));
+  document.getElementById('rep-property-list').innerHTML = [...names].sort().map(n => `<option value="${escHtml(n)}">`).join('');
+
+  // This month's rows
+  const monthRows = repRows(client, iso);
+  document.getElementById('rep-month-label').textContent = repMonthLabel(iso);
+  document.getElementById('rep-rows-body').innerHTML = monthRows.length ? monthRows.map(r => {
+    const s = repSafeLink(r.link);
+    const isDay = r.date === iso;
+    return `<tr${isDay ? ' class="rep-row-today"' : ''}>
+      <td class="mono" style="white-space:nowrap;">${escHtml(repShortDate(r.date))}</td>
+      <td>${escHtml(r.property)}</td>
+      <td>${s ? `<a href="${escHtml(s)}" target="_blank" rel="noopener" style="color:var(--accent);">Open</a>` : '<span class="muted">—</span>'}</td>
+      <td class="mono">${escHtml(r.towels ?? '')}</td>
+      <td>${escHtml(r.supplies || '')}</td>
+      <td style="${repHasIssue(r.issues) ? 'color:#f5d033;' : ''}">${escHtml(r.issues || '')}</td>
+      <td style="white-space:nowrap;"><button class="btn btn-secondary btn-sm" onclick="editReportRow('${escHtml(r.id)}')">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteReportRow('${escHtml(r.id)}')">✕</button></td>
+    </tr>`;
+  }).join('') : `<tr><td colspan="7" class="empty" style="padding:28px;">No ${escHtml(c.name)} cleanings logged for ${escHtml(repMonthLabel(iso))} yet.</td></tr>`;
+
+  // Message: rewrite it when the client or date changes, unless it was edited by hand for this same day
+  const msgEl = document.getElementById('rep-message');
+  const forKey = `${client}|${iso}`;
+  if (repMessageFor !== forKey) {
+    msgEl.value = repDefaultMessage(client, iso);
+    repMessageFor = forKey;
+    repMessageDirty = false;
+  }
+  renderReportPreview();
+}
+
+function renderReportPreview() {
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const c = REPORT_CLIENTS[client];
+  const iso = document.getElementById('rep-date').value || repTodayISO();
+  const monthRows = repRows(client, iso).filter(r => r.date <= iso);
+  const dayRows = monthRows.filter(r => r.date === iso);
+  const built = buildReportEmail(client, iso, document.getElementById('rep-message').value, dayRows, monthRows);
+  repEmailHtml = built.html;
+  repEmailText = built.text;
+
+  document.getElementById('rep-to').textContent = c.to;
+  document.getElementById('rep-cc').textContent = c.cc.join(', ');
+  document.getElementById('rep-subject').textContent = repSubject(client, iso);
+  document.getElementById('rep-day-count').textContent = dayRows.length
+    ? `${dayRows.length} cleaning${dayRows.length === 1 ? '' : 's'} on ${repLongDate(iso)}`
+    : `Nothing logged for ${repLongDate(iso)} yet. Add the cleanings above first.`;
+
+  const frame = document.getElementById('rep-preview');
+  frame.srcdoc = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>body{margin:0;background:#eef3f6;}</style></head><body>${repEmailHtml}</body></html>`;
+  frame.onload = () => { try { frame.style.height = (frame.contentDocument.body.scrollHeight + 4) + 'px'; } catch (e) {} };
+}
+
+function repClearForm(keepDate = true) {
+  repEditing = null;
+  const d = document.getElementById('rep-row-date').value;
+  ['rep-row-property', 'rep-row-link', 'rep-row-towels', 'rep-row-supplies', 'rep-row-issues'].forEach(id => { document.getElementById(id).value = ''; });
+  document.getElementById('rep-row-date').value = keepDate ? d : (document.getElementById('rep-date').value || repTodayISO());
+  document.getElementById('rep-form-title').textContent = 'Add a cleaning';
+  document.getElementById('rep-save-btn').textContent = '+ Add cleaning';
+  document.getElementById('rep-cancel-btn').style.display = 'none';
+}
+
+async function saveReportRow() {
+  if (!isAdmin()) return;
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const row = {
+    date: document.getElementById('rep-row-date').value,
+    property: document.getElementById('rep-row-property').value.trim(),
+    link: document.getElementById('rep-row-link').value.trim(),
+    towels: document.getElementById('rep-row-towels').value === '' ? '' : Number(document.getElementById('rep-row-towels').value),
+    supplies: document.getElementById('rep-row-supplies').value.trim(),
+    issues: document.getElementById('rep-row-issues').value.trim()
+  };
+  if (!row.date || !row.property) { showToast('Add at least a date and a property.', 'error'); return; }
+  if (row.link && !repSafeLink(row.link)) { showToast('The report link should start with https://', 'error'); return; }
+  if (!db.billingMisc) db.billingMisc = {};
+
+  const key = repMonthKey(client, row.date);
+  if (repEditing) {
+    row.id = repEditing.id;
+    if (repEditing.monthKey !== key) {               // date moved to another month
+      const old = (db.billingMisc[repEditing.monthKey] || []).filter(r => r.id !== row.id);
+      db.billingMisc[repEditing.monthKey] = old;
+      await sbSaveBillingMisc(repEditing.monthKey, old);
+    }
+  } else {
+    row.id = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+  const list = (db.billingMisc[key] || []).filter(r => r.id !== row.id);
+  list.push(row);
+  db.billingMisc[key] = list;
+  await sbSaveBillingMisc(key, list);
+  showToast(repEditing ? '✓ Cleaning updated' : `✓ Added ${row.property}`);
+  repClearForm(true);
+  document.getElementById('rep-row-property').focus();
+  renderReports();
+}
+
+function editReportRow(id) {
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const key = Object.keys(db.billingMisc || {}).find(k => k.startsWith(`__report__${client}__`) && (db.billingMisc[k] || []).some(r => r.id === id));
+  if (!key) return;
+  const r = db.billingMisc[key].find(x => x.id === id);
+  repEditing = { id, monthKey: key };
+  document.getElementById('rep-row-date').value = r.date;
+  document.getElementById('rep-row-property').value = r.property || '';
+  document.getElementById('rep-row-link').value = r.link || '';
+  document.getElementById('rep-row-towels').value = r.towels ?? '';
+  document.getElementById('rep-row-supplies').value = r.supplies || '';
+  document.getElementById('rep-row-issues').value = r.issues || '';
+  document.getElementById('rep-form-title').textContent = 'Edit cleaning';
+  document.getElementById('rep-save-btn').textContent = 'Save changes';
+  document.getElementById('rep-cancel-btn').style.display = '';
+  document.getElementById('rep-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+async function deleteReportRow(id) {
+  if (!isAdmin()) return;
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const key = Object.keys(db.billingMisc || {}).find(k => k.startsWith(`__report__${client}__`) && (db.billingMisc[k] || []).some(r => r.id === id));
+  if (!key) return;
+  const r = db.billingMisc[key].find(x => x.id === id);
+  if (!confirm(`Delete the ${r.property} cleaning on ${repLongDate(r.date)}?`)) return;
+  db.billingMisc[key] = db.billingMisc[key].filter(x => x.id !== id);
+  await sbSaveBillingMisc(key, db.billingMisc[key]);
+  if (repEditing && repEditing.id === id) repClearForm(true);
+  renderReports();
+}
+
+async function copyReportEmail() {
+  if (!repEmailHtml) renderReportPreview();
+  const done = () => showToast('✓ Email copied. Paste it into the Gmail message (Cmd+V).');
+  try {
+    if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('no rich clipboard');
+    await navigator.clipboard.write([new ClipboardItem({
+      'text/html': new Blob([repEmailHtml], { type: 'text/html' }),
+      'text/plain': new Blob([repEmailText], { type: 'text/plain' })
+    })]);
+    done();
+  } catch (e) {
+    // Fallback: select the rendered preview and copy it as it looks
+    try {
+      const doc = document.getElementById('rep-preview').contentDocument;
+      const range = doc.createRange();
+      range.selectNodeContents(doc.body);
+      const sel = doc.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+      const ok = doc.execCommand('copy');
+      sel.removeAllRanges();
+      if (ok) done(); else throw new Error('copy refused');
+    } catch (e2) {
+      showToast('Could not copy automatically. Click in the preview, press Cmd+A then Cmd+C.', 'error');
+    }
+  }
+}
+
+async function copyReportText(id) {
+  const text = document.getElementById(id).textContent;
+  try { await navigator.clipboard.writeText(text); showToast('✓ Copied'); }
+  catch (e) { showToast(text, 'info'); }
+}
+
+function openReportGmail() {
+  const client = document.getElementById('rep-client').value || 'dwellish';
+  const c = REPORT_CLIENTS[client];
+  const iso = document.getElementById('rep-date').value || repTodayISO();
+  const url = 'https://mail.google.com/mail/?view=cm&fs=1' +
+    '&to=' + encodeURIComponent(c.to) +
+    '&cc=' + encodeURIComponent(c.cc.join(',')) +
+    '&su=' + encodeURIComponent(repSubject(client, iso));
+  window.open(url, '_blank', 'noopener');
+}
+
+// ==========================================
 // NEW-VERSION NOTICE
 // ==========================================
 // Change BUILD_ID every time a new version is uploaded to GitHub. Open tabs check the live
 // file now and then; when its BUILD_ID differs, they show a "Refresh" notice so nobody keeps
 // working on an old copy of the system.
-const BUILD_ID = '2026-11-26a';
+const BUILD_ID = '2026-12-21a';
 const VERSION_CHECK_EVERY = 10 * 60 * 1000; // 10 minutes
 
 function showUpdateBanner() {
@@ -4833,6 +5268,7 @@ function realtimeRender() {
   else if (activePage === 'billing') { if (document.getElementById('billing-report')?.innerHTML.trim()) renderBilling(); }
   else if (activePage === 'database') renderDbEmployees();
   else if (activePage === 'activity') renderActivityLog();
+  else if (activePage === 'reports') renderReports();
 
   updateChatBadge();
   updateActivityBadge();
