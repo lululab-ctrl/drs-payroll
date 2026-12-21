@@ -409,12 +409,19 @@
   .rep-grid .full { grid-column: 1 / -1; }
   .rep-grid textarea { min-height: 64px; resize: vertical; }
   tr.rep-row-today td { background: rgba(144,224,239,0.06); }
-  .rep-send { display:grid; grid-template-columns: 90px 1fr auto; gap:8px 12px; align-items:center; font-size:13px; margin-bottom:16px; }
+  .rep-send { display:grid; grid-template-columns: 90px 1fr; gap:8px 12px; align-items:center; font-size:13px; margin-bottom:16px; }
   .rep-send .k { color: var(--text-muted); font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; }
   .rep-send .v { font-family:'DM Mono',monospace; color: var(--text); word-break: break-all; }
-  .rep-steps { color: var(--text-muted); font-size:13px; line-height:1.7; margin: 4px 0 16px; padding-left: 18px; }
+  .rep-copy { cursor:pointer; padding:6px 10px; margin:-6px -10px; border-radius:6px; transition: background .15s; }
+  .rep-copy:hover, .rep-copy:focus-visible { background: rgba(144,224,239,0.10); outline:none; }
+  .rep-copy.copied { background: rgba(82,183,136,0.18); }
+  .rep-preview-bar { display:flex; align-items:center; gap:10px; margin: 4px 0 12px; }
+  .rep-preview-label { margin-right:auto; color: var(--text-muted); font-size:11px; font-weight:600; letter-spacing:.1em; text-transform:uppercase; }
+  .rep-icon-btn { display:inline-flex; align-items:center; justify-content:center; width:38px; height:38px; border-radius:8px; border:1px solid var(--border); background:transparent; color: var(--text); cursor:pointer; transition: background .15s, color .15s, border-color .15s; }
+  .rep-icon-btn:hover, .rep-icon-btn:focus-visible { background: rgba(144,224,239,0.10); border-color: var(--accent); color: var(--accent); outline:none; }
+  .rep-icon-btn.copied { background: rgba(82,183,136,0.18); border-color:#52b788; color:#52b788; }
   #rep-preview { width:100%; border:1px solid var(--border); border-radius:10px; background:#eef3f6; min-height:420px; display:block; }
-  @media (max-width: 800px) { .rep-grid { grid-template-columns: 1fr; } .rep-send { grid-template-columns: 70px 1fr; } .rep-send button { grid-column: 2; justify-self:start; } }
+  @media (max-width: 800px) { .rep-grid { grid-template-columns: 1fr; } .rep-send { grid-template-columns: 70px 1fr; } }
 
   /* Segmented toggle (Payroll property filter) */
   .seg { display:inline-flex; border:1px solid var(--border); border-radius:8px; overflow:hidden; background:var(--surface2); }
@@ -755,22 +762,15 @@
     <div class="card-title">Email</div>
     <div class="section-sub" id="rep-day-count" style="margin-bottom:16px;"></div>
     <div class="rep-send">
-      <span class="k">To</span><span class="v" id="rep-to"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-to')">Copy</button>
-      <span class="k">CC</span><span class="v" id="rep-cc"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-cc')">Copy</button>
-      <span class="k">Subject</span><span class="v" id="rep-subject"></span><button class="btn btn-secondary btn-sm" onclick="copyReportText('rep-subject')">Copy</button>
+      <span class="k">To</span><span class="v rep-copy" id="rep-to" role="button" tabindex="0" title="Click to copy" onclick="copyReportText('rep-to')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyReportText('rep-to')}"></span>
+      <span class="k">CC</span><span class="v rep-copy" id="rep-cc" role="button" tabindex="0" title="Click to copy" onclick="copyReportText('rep-cc')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyReportText('rep-cc')}"></span>
+      <span class="k">Subject</span><span class="v rep-copy" id="rep-subject" role="button" tabindex="0" title="Click to copy" onclick="copyReportText('rep-subject')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();copyReportText('rep-subject')}"></span>
     </div>
-    <div class="form-group" style="margin-bottom:16px;"><label>Message</label>
-      <textarea id="rep-message" rows="7" style="resize:vertical;line-height:1.5;" oninput="repMessageDirty=true;renderReportPreview()"></textarea>
+    <div class="rep-preview-bar">
+      <span class="rep-preview-label">Preview</span>
+      <button type="button" class="rep-icon-btn" id="rep-copy-btn" onclick="copyReportEmail()" title="Copy email" aria-label="Copy email"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button>
+      <button type="button" class="btn btn-secondary btn-sm" onclick="openReportGmail()">Open Gmail draft</button>
     </div>
-    <div style="display:flex;gap:12px;flex-wrap:wrap;margin-bottom:8px;">
-      <button class="btn" onclick="copyReportEmail()">1 · Copy email</button>
-      <button class="btn btn-green" onclick="openReportGmail()">2 · Open Gmail draft</button>
-    </div>
-    <ol class="rep-steps">
-      <li>Copy email copies the report below, formatting included.</li>
-      <li>Open Gmail draft opens a new email with To, CC and Subject already filled in.</li>
-      <li>Click in the message area, paste (Cmd+V), check it, then send.</li>
-    </ol>
     <iframe id="rep-preview" title="Email preview"></iframe>
   </div>
 </div>
@@ -1085,7 +1085,7 @@ function doLogout(timedOut = false) {
   Object.assign(tabState.database, { subTab:'db-employees', empFilter:'', propFilter:'', billingFilter:'' });
   try { sessionStorage.removeItem(TAB_STATE_KEY); } catch(e) {}
   currentPageId = null;
-  repEditing = null; repMessageFor = '';
+  repEditing = null;
   // Clear all visible fields so they don't bleed into the next session
   const safeSet = (id, val) => { const el = document.getElementById(id); if (el) el.value = val; };
   const safeHtml = (id, html) => { const el = document.getElementById(id); if (el) el.innerHTML = html; };
@@ -4434,11 +4434,9 @@ const REPORT_CLIENTS = {
     cc: ['Greg@dreamchi.org', 'rachel@dwellish.com']
   }
 };
-const REPORT_SIGNATURE = ['Jeinna Louise Perez', 'Quality Control Assistant', 'Dream Rental Solutions, LLC'];
+const REPORT_SIGNATURE = ['Jeinna Louise Perez', 'Quality Control Assistant'];
 
 let repEditing = null;          // { id, monthKey } while editing a saved row
-let repMessageDirty = false;    // true once the message has been edited by hand
-let repMessageFor = '';         // client|date the current message text was written for
 let repEmailHtml = '';          // last built email (HTML)
 let repEmailText = '';          // last built email (plain text)
 
@@ -4485,82 +4483,108 @@ function repDefaultMessage(client, iso) {
 // Builds the email as HTML with inline styles only, so it survives being pasted into Gmail/Outlook.
 function buildReportEmail(client, iso, message, dayRows, monthRows) {
   const c = REPORT_CLIENTS[client];
-  const F = "font-family:Arial,Helvetica,sans-serif;";
-  const ink = '#1d2b34', muted = '#5d7280', line = '#dfe7ec', navy = '#0b2a3c', teal = '#1d8aa8', tint = '#eef8fb';
-  const th = `${F}font-size:11px;font-weight:bold;letter-spacing:.06em;text-transform:uppercase;color:${muted};text-align:left;padding:10px 12px;border-bottom:2px solid ${line};background:#f6f9fb;`;
-  const td = `${F}font-size:14px;color:${ink};padding:12px;border-bottom:1px solid ${line};vertical-align:top;`;
-  const link = u => { const s = repSafeLink(u); return s ? `<a href="${escHtml(s)}" style="color:${teal};text-decoration:underline;white-space:nowrap;">View report</a>` : `<span style="color:${muted};">—</span>`; };
-  const issueCell = t => repHasIssue(t)
-    ? `<td style="${td}background:#fff6e5;"><span style="color:#9a5b00;font-weight:bold;">${escHtml(t)}</span></td>`
-    : `<td style="${td}color:${muted};">${escHtml(String(t || '').trim() || 'None')}</td>`;
-  const suppliesCell = t => repNeedsSupplies(t)
-    ? `<td style="${td}font-weight:bold;">${escHtml(t)}</td>`
-    : `<td style="${td}color:${muted};">${escHtml(String(t || '').trim() || 'None')}</td>`;
+  // Brand colours from mydreamcleaning.com: navy #1E325C, sand gold #E1CDA3, off-white #F7F7F7, alert red #B00020
+  const F = "font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;";
+  const SERIF = "font-family:'Playfair Display',Georgia,'Times New Roman',serif;";
+  const navy = '#1e325c', gold = '#e1cda3', goldDeep = '#a88a52', sand = '#f8f2e6', page = '#f4f2ee';
+  const ink = '#333333', soft = '#6f6a63', faint = '#a39d94', hair = '#ece6da', paper = '#ffffff';
+  const red = '#b00020', rose = '#fef5f5';
+  const pill = (text, bg, fg, wrap) => `<span style="${F}display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;line-height:${wrap ? '1.4' : '1'};color:${fg};background:${bg};border-radius:${wrap ? '10px' : '999px'};padding:${wrap ? '5px 10px' : '7px 12px'};${wrap ? '' : 'white-space:nowrap;'}">${text}</span>`;
+  const blank = t => String(t || '').trim();
   const num = n => (n === '' || n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Number(n));
+  const link = (u, label) => { const s = repSafeLink(u); return s ? `<a href="${escHtml(s)}" style="${F}color:${navy};font-weight:700;text-decoration:none;white-space:nowrap;border-bottom:1px solid ${gold};padding-bottom:1px;">${label}</a>` : `<span style="color:${faint};white-space:nowrap;">No link</span>`; };
 
   const towels = dayRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
   const issues = dayRows.filter(r => repHasIssue(r.issues)).length;
   const supplies = dayRows.filter(r => repNeedsSupplies(r.supplies)).length;
-  const stat = (value, label) =>
-    `<td width="33%" style="${F}padding:14px 10px;text-align:center;border:1px solid ${line};background:#ffffff;">
-       <div style="${F}font-size:24px;font-weight:bold;color:${navy};line-height:1.1;">${value}</div>
-       <div style="${F}font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:${muted};padding-top:4px;">${label}</div></td>`;
+
+  const stat = (value, label, last) =>
+    `<td width="33%" align="center" style="padding:20px 8px;${last ? '' : `border-right:1px solid ${gold};`}">
+       <div style="${SERIF}font-size:32px;line-height:1;color:${navy};">${value}</div>
+       <div style="${F}font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:${goldDeep};padding-top:9px;">${label}</div></td>`;
 
   const paras = String(message || '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean)
-    .map(p => `<p style="${F}font-size:15px;line-height:1.6;color:${ink};margin:0 0 14px;">${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
+    .map(p => `<p style="${F}font-size:15px;line-height:1.75;color:${ink};margin:0 0 16px;">${escHtml(p).replace(/\n/g, '<br>')}</p>`).join('');
 
-  const dayTable = dayRows.length
-    ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${line};">
-        <tr><th style="${th}">Property</th><th style="${th}">Towels</th><th style="${th}">Supplies needed</th><th style="${th}">Issues / damages</th><th style="${th}">Report</th></tr>
-        ${dayRows.map(r => `<tr><td style="${td}font-weight:bold;">${escHtml(r.property)}</td><td style="${td}">${num(r.towels)}</td>${suppliesCell(r.supplies)}${issueCell(r.issues)}<td style="${td}">${link(r.link)}</td></tr>`).join('')}
-      </table>`
-    : `<p style="${F}font-size:14px;color:${muted};margin:0;">No cleanings were logged for this day.</p>`;
+  const sectionLabel = (small, big) => `<div style="${F}font-size:11px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:${goldDeep};">${small}</div>
+        ${big ? `<div style="${SERIF}font-size:22px;color:${navy};padding-top:4px;">${big}</div>` : ''}
+        <div style="width:36px;height:2px;background:${gold};line-height:2px;font-size:0;margin:12px 0 16px;">&nbsp;</div>`;
 
-  const monthTotalTowels = monthRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
-  const tdS = `${F}font-size:13px;color:${ink};padding:9px 10px;border-bottom:1px solid ${line};vertical-align:top;`;
-  const monthTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1px solid ${line};">
-      <tr><th style="${th}">Date</th><th style="${th}">Property</th><th style="${th}">Towels</th><th style="${th}">Supplies</th><th style="${th}">Issues / damages</th><th style="${th}">Report</th></tr>
-      ${monthRows.map(r => {
-        const today = r.date === iso;
-        const bg = today ? `background:${tint};` : '';
-        const issue = repHasIssue(r.issues) ? `<span style="color:#9a5b00;font-weight:bold;">${escHtml(r.issues)}</span>` : `<span style="color:${muted};">${escHtml(String(r.issues || '').trim() || 'None')}</span>`;
-        const sup = repNeedsSupplies(r.supplies) ? escHtml(r.supplies) : `<span style="color:${muted};">${escHtml(String(r.supplies || '').trim() || 'None')}</span>`;
-        return `<tr><td style="${tdS}${bg}white-space:nowrap;${today ? 'font-weight:bold;' : ''}">${escHtml(repShortDate(r.date))}</td><td style="${tdS}${bg}">${escHtml(r.property)}</td><td style="${tdS}${bg}">${num(r.towels)}</td><td style="${tdS}${bg}">${sup}</td><td style="${tdS}${bg}">${issue}</td><td style="${tdS}${bg}">${link(r.link)}</td></tr>`;
-      }).join('')}
-      <tr><td colspan="2" style="${F}font-size:13px;font-weight:bold;color:${navy};padding:10px;background:#f6f9fb;">Month to date: ${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'}</td>
-          <td colspan="4" style="${F}font-size:13px;font-weight:bold;color:${navy};padding:10px;background:#f6f9fb;">${monthTotalTowels} towels</td></tr>
+  const field = (label, value) => `<tr>
+      <td width="38%" style="${F}font-size:13px;color:${soft};padding:10px 0;border-top:1px solid ${hair};vertical-align:top;">${label}</td>
+      <td style="${F}font-size:14px;color:${ink};padding:10px 0;border-top:1px solid ${hair};vertical-align:top;">${value}</td></tr>`;
+  const dayCards = dayRows.length ? dayRows.map(r => `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:${paper};border:1px solid ${hair};border-radius:14px;margin:0 0 14px;">
+        <tr><td style="padding:20px 22px 8px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+            <td style="${SERIF}font-size:21px;color:${navy};">${escHtml(r.property)}</td>
+            <td align="right">${repHasIssue(r.issues) ? pill('Needs attention', rose, red) : pill('All good', sand, navy)}</td>
+          </tr></table>
+        </td></tr>
+        <tr><td style="padding:6px 22px 14px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
+            ${field('Towels', `<strong style="color:${navy};">${num(r.towels)}</strong>`)}
+            ${field('Supplies needed', repNeedsSupplies(r.supplies) ? `<strong>${escHtml(r.supplies)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.supplies) || 'None')}</span>`)}
+            ${field('Issues / damages', repHasIssue(r.issues) ? `<strong style="color:${red};">${escHtml(r.issues)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.issues) || 'None')}</span>`)}
+            ${field('Full report', link(r.link, 'View report'))}
+          </table>
+        </td></tr>
+      </table>`).join('')
+    : `<p style="${F}font-size:14px;color:${soft};margin:0;">No cleanings were logged for this day.</p>`;
+
+  const monthTowels = monthRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
+  const th = (t, align, w) => `<td align="${align || 'left'}"${w ? ` width="${w}"` : ''} style="${F}font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffffff;padding:13px 14px;background:${navy};">${t}</td>`;
+  const monthBody = monthRows.map((r, i) => {
+    const today = r.date === iso;
+    const bg = today ? sand : (i % 2 ? '#fbfaf7' : paper);
+    const td = `${F}font-size:13px;color:${ink};padding:13px 14px;border-bottom:1px solid ${hair};vertical-align:top;background:${bg};`;
+    const status = repHasIssue(r.issues) ? pill(escHtml(r.issues), rose, red, true) : `<span style="color:${faint};">None</span>`;
+    const sup = repNeedsSupplies(r.supplies) ? escHtml(r.supplies) : `<span style="color:${faint};">None</span>`;
+    return `<tr>
+      <td style="${td}white-space:nowrap;${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(repShortDate(r.date))}</td>
+      <td style="${td}${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(r.property)}</td>
+      <td align="center" style="${td}">${num(r.towels)}</td>
+      <td style="${td}">${sup}</td>
+      <td style="${td}">${status}</td>
+      <td align="right" style="${td}">${link(r.link, 'View')}</td></tr>`;
+  }).join('');
+  const monthTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${hair};border-radius:14px;overflow:hidden;background:${paper};">
+      <tr>${th('Date', '', '13%')}${th('Property', '', '19%')}${th('Towels', 'center', '11%')}${th('Supplies', '', '22%')}${th('Issues', '', '25%')}${th('', 'right', '10%')}</tr>
+      ${monthBody}
+      <tr><td colspan="2" style="${F}font-size:13px;color:${navy};font-weight:700;padding:15px 14px;background:${sand};border-top:2px solid ${gold};">${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'} so far</td>
+          <td align="center" style="${SERIF}font-size:16px;color:${navy};padding:15px 14px;background:${sand};border-top:2px solid ${gold};">${monthTowels}</td>
+          <td colspan="3" style="${F}font-size:12px;color:${goldDeep};padding:15px 14px;background:${sand};border-top:2px solid ${gold};">towels in total</td></tr>
     </table>`;
 
-  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:#eef3f6;" bgcolor="#eef3f6">
-  <tr><td align="center" style="padding:24px 12px;">
-    <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="border-collapse:collapse;width:100%;max-width:680px;background:#ffffff;border:1px solid ${line};" bgcolor="#ffffff">
-      <tr><td style="background:${navy};padding:22px 28px;" bgcolor="${navy}">
-        <div style="${F}font-size:11px;font-weight:bold;letter-spacing:.18em;text-transform:uppercase;color:#90E0EF;">Dream Rental Solutions</div>
-        <div style="${F}font-size:22px;font-weight:bold;color:#ffffff;padding-top:6px;">${escHtml(c.name)} Cleaning Report</div>
-        <div style="${F}font-size:14px;color:#c9dde6;padding-top:4px;">${escHtml(repLongDate(iso))}</div>
+  const html = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;background:${page};" bgcolor="${page}">
+  <tr><td align="center" style="padding:36px 12px;">
+    <table role="presentation" width="640" cellpadding="0" cellspacing="0" style="border-collapse:separate;width:100%;max-width:640px;background:${paper};border-radius:18px;overflow:hidden;" bgcolor="${paper}">
+      <tr><td align="center" style="background:${navy};padding:40px 36px 34px;" bgcolor="${navy}">
+        <div style="${F}font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:${gold};">Cleaning report</div>
+        <div style="${SERIF}font-size:36px;line-height:1.1;color:#ffffff;padding-top:12px;">${escHtml(c.name)}</div>
+        <div style="width:44px;height:2px;background:${gold};line-height:2px;font-size:0;margin:16px auto;">&nbsp;</div>
+        <div style="${F}font-size:14px;letter-spacing:.04em;color:#dfe4ee;">${escHtml(repLongDate(iso))}</div>
       </td></tr>
-      <tr><td style="padding:26px 28px 6px;">${paras}</td></tr>
-      <tr><td style="padding:6px 28px 4px;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;"><tr>
-          ${stat(dayRows.length, dayRows.length === 1 ? 'Property cleaned' : 'Properties cleaned')}${stat(towels, 'Towels')}${stat(issues, issues === 1 ? 'Issue reported' : 'Issues reported')}
+      <tr><td style="padding:34px 38px 10px;">${paras}</td></tr>
+      <tr><td style="padding:0 38px 8px;">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:${sand};border-radius:14px;"><tr>
+          ${stat(dayRows.length, dayRows.length === 1 ? 'Property cleaned' : 'Properties cleaned')}${stat(towels, 'Towels')}${stat(issues, issues === 1 ? 'Issue reported' : 'Issues reported', true)}
         </tr></table>
-        ${supplies ? `<p style="${F}font-size:13px;color:#9a5b00;margin:10px 0 0;">Supplies are needed at ${supplies} ${supplies === 1 ? 'property' : 'properties'}. See the table below.</p>` : ''}
+        ${supplies ? `<p style="${F}font-size:13px;color:${red};margin:12px 0 0;">Supplies are needed at ${supplies} ${supplies === 1 ? 'property' : 'properties'}.</p>` : ''}
       </td></tr>
-      <tr><td style="padding:22px 28px 8px;">
-        <div style="${F}font-size:16px;font-weight:bold;color:${navy};padding-bottom:10px;">${escHtml(repLongDate(iso))}</div>
-        ${dayTable}
+      <tr><td style="padding:32px 38px 6px;">
+        ${sectionLabel(dayRows.length === 1 ? "Today's cleaning" : "Today's cleanings", '')}
+        ${dayCards}
       </td></tr>
-      <tr><td style="padding:26px 28px 8px;">
-        <div style="${F}font-size:16px;font-weight:bold;color:${navy};padding-bottom:4px;">${escHtml(repMonthLabel(iso))}: all cleanings so far</div>
-        <div style="${F}font-size:12px;color:${muted};padding-bottom:10px;">Today's ${dayRows.length === 1 ? 'row is' : 'rows are'} highlighted.</div>
+      <tr><td style="padding:24px 38px 8px;">
+        ${sectionLabel('Month to date', escHtml(repMonthLabel(iso)))}
         ${monthTable}
       </td></tr>
-      <tr><td style="padding:26px 28px 28px;">
+      <tr><td style="padding:34px 38px 40px;">
         <p style="${F}font-size:15px;line-height:1.6;color:${ink};margin:0;">Best regards,</p>
-        <p style="${F}font-size:15px;line-height:1.5;color:${ink};margin:8px 0 0;"><strong>${escHtml(REPORT_SIGNATURE[0])}</strong><br>
-          <span style="color:${muted};">${escHtml(REPORT_SIGNATURE[1])}</span><br>
-          <span style="color:${muted};">${escHtml(REPORT_SIGNATURE[2])}</span></p>
+        <p style="margin:10px 0 0;line-height:1.5;"><span style="${SERIF}font-size:20px;color:${navy};">${escHtml(REPORT_SIGNATURE[0])}</span>${REPORT_SIGNATURE.slice(1).map(l => `<br><span style="${F}font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:${goldDeep};">${escHtml(l)}</span>`).join('')}</p>
       </td></tr>
+      <tr><td style="background:${navy};height:6px;line-height:6px;font-size:0;" bgcolor="${navy}">&nbsp;</td></tr>
     </table>
   </td></tr>
 </table>`;
@@ -4568,9 +4592,9 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
   const text = [
     String(message || '').trim(), '',
     `${c.name} cleaning report: ${repLongDate(iso)}`,
-    ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${num(r.towels)} towels; supplies: ${String(r.supplies || '').trim() || 'None'}; issues: ${String(r.issues || '').trim() || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
-    '', `${repMonthLabel(iso)}: ${monthRows.length} cleanings, ${monthTotalTowels} towels so far`,
-    ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${num(r.towels)} towels; issues: ${String(r.issues || '').trim() || 'None'}`),
+    ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${num(r.towels)} towels; supplies: ${blank(r.supplies) || 'None'}; issues: ${blank(r.issues) || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
+    '', `${repMonthLabel(iso)}: ${monthRows.length} cleanings, ${monthTowels} towels so far`,
+    ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${num(r.towels)} towels; issues: ${blank(r.issues) || 'None'}`),
     '', 'Best regards,', ...REPORT_SIGNATURE
   ].join('\n');
 
@@ -4623,14 +4647,6 @@ function renderReports() {
     </tr>`;
   }).join('') : `<tr><td colspan="7" class="empty" style="padding:28px;">No ${escHtml(c.name)} cleanings logged for ${escHtml(repMonthLabel(iso))} yet.</td></tr>`;
 
-  // Message: rewrite it when the client or date changes, unless it was edited by hand for this same day
-  const msgEl = document.getElementById('rep-message');
-  const forKey = `${client}|${iso}`;
-  if (repMessageFor !== forKey) {
-    msgEl.value = repDefaultMessage(client, iso);
-    repMessageFor = forKey;
-    repMessageDirty = false;
-  }
   renderReportPreview();
 }
 
@@ -4640,7 +4656,7 @@ function renderReportPreview() {
   const iso = document.getElementById('rep-date').value || repTodayISO();
   const monthRows = repRows(client, iso).filter(r => r.date <= iso);
   const dayRows = monthRows.filter(r => r.date === iso);
-  const built = buildReportEmail(client, iso, document.getElementById('rep-message').value, dayRows, monthRows);
+  const built = buildReportEmail(client, iso, repDefaultMessage(client, iso), dayRows, monthRows);
   repEmailHtml = built.html;
   repEmailText = built.text;
 
@@ -4735,7 +4751,11 @@ async function deleteReportRow(id) {
 
 async function copyReportEmail() {
   if (!repEmailHtml) renderReportPreview();
-  const done = () => showToast('✓ Email copied. Paste it into the Gmail message (Cmd+V).');
+  const done = () => {
+    showToast('✓ Email copied. Paste it into the Gmail message (Cmd+V).');
+    const b = document.getElementById('rep-copy-btn');
+    if (b) { b.classList.add('copied'); setTimeout(() => b.classList.remove('copied'), 1200); }
+  };
   try {
     if (!window.ClipboardItem || !navigator.clipboard?.write) throw new Error('no rich clipboard');
     await navigator.clipboard.write([new ClipboardItem({
@@ -4761,8 +4781,14 @@ async function copyReportEmail() {
 
 async function copyReportText(id) {
   const text = document.getElementById(id).textContent;
-  try { await navigator.clipboard.writeText(text); showToast('✓ Copied'); }
-  catch (e) { showToast(text, 'info'); }
+  const el = document.getElementById(id);
+  try { await navigator.clipboard.writeText(text); showToast('✓ Copied: ' + text); }
+  catch (e) {
+    const r = document.createRange(); r.selectNodeContents(el);
+    const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+    if (document.execCommand('copy')) showToast('✓ Copied: ' + text); else { showToast('Press Cmd+C to copy', 'info'); return; }
+  }
+  el.classList.add('copied'); setTimeout(() => el.classList.remove('copied'), 900);
 }
 
 function openReportGmail() {
@@ -4782,7 +4808,7 @@ function openReportGmail() {
 // Change BUILD_ID every time a new version is uploaded to GitHub. Open tabs check the live
 // file now and then; when its BUILD_ID differs, they show a "Refresh" notice so nobody keeps
 // working on an old copy of the system.
-const BUILD_ID = '2026-12-21a';
+const BUILD_ID = '2026-12-21e';
 const VERSION_CHECK_EVERY = 10 * 60 * 1000; // 10 minutes
 
 function showUpdateBanner() {
