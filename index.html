@@ -737,7 +737,7 @@
     <div class="rep-grid">
       <div class="form-group"><label>Date</label><input type="date" id="rep-row-date"></div>
       <div class="form-group"><label>Property</label><input type="text" id="rep-row-property" name="rep-row-property" list="rep-property-list" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="e.g. Fullerton"><datalist id="rep-property-list"></datalist></div>
-      <div class="form-group"><label># of towels</label><input type="number" id="rep-row-towels" min="0" step="1" placeholder="0"></div>
+      <div class="form-group"><label># of towels</label><input type="text" id="rep-row-towels" name="rep-row-towels" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="8, or 8 bath towels 4 hand towels"></div>
       <div class="form-group full"><label>Report link</label><input type="url" id="rep-row-link" name="rep-row-link" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="https://portal.breezeway.io/task/report/…"></div>
       <div class="form-group"><label>Supplies needed</label><input type="text" id="rep-row-supplies" name="rep-row-supplies" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="None"></div>
       <div class="form-group" style="grid-column: span 2;"><label>Issues / damages</label><textarea id="rep-row-issues" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" placeholder="Nothing on the report"></textarea></div>
@@ -4488,6 +4488,17 @@ function repNeedsSupplies(text) {
   return !/(everything|all)\s+(is\s+|are\s+)?(full|stocked|good)|fully\s+stocked|no\s+supplies/i.test(t);
 }
 
+// Towels can be a plain number or words, e.g. "8 bath towels 8 washcloths 4 hand towels".
+// For totals, every number in the text is added up (that example counts as 20).
+function repTowelCount(v) {
+  return (String(v ?? '').match(/\d+(\.\d+)?/g) || []).reduce((s, n) => s + Number(n), 0);
+}
+function repTowelText(v) { return String(v ?? '').trim() || '—'; }
+function repTowelPhrase(v) {
+  const t = repTowelText(v);
+  return /^\d+(\.\d+)?$/.test(t) ? `${t} towel${Number(t) === 1 ? '' : 's'}` : (t === '—' ? 'towels not noted' : t);
+}
+
 function repDefaultMessage(client, iso) {
   const c = REPORT_CLIENTS[client];
   return `Hi ${c.greetingName},\n\n` +
@@ -4507,10 +4518,9 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
   const red = '#b00020', rose = '#fef5f5';
   const pill = (text, bg, fg, wrap) => `<span style="${F}display:inline-block;font-size:11px;font-weight:700;letter-spacing:.02em;line-height:${wrap ? '1.4' : '1'};color:${fg};background:${bg};border-radius:${wrap ? '10px' : '999px'};padding:${wrap ? '5px 10px' : '7px 12px'};${wrap ? '' : 'white-space:nowrap;'}">${text}</span>`;
   const blank = t => String(t || '').trim();
-  const num = n => (n === '' || n === null || n === undefined || isNaN(Number(n))) ? '—' : String(Number(n));
   const link = (u, label) => { const s = repSafeLink(u); return s ? `<a href="${escHtml(s)}" style="${F}color:${navy};font-weight:700;text-decoration:none;white-space:nowrap;border-bottom:1px solid ${gold};padding-bottom:1px;">${label}</a>` : `<span style="color:${faint};white-space:nowrap;">No link</span>`; };
 
-  const towels = dayRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
+  const towels = dayRows.reduce((s, r) => s + repTowelCount(r.towels), 0);
   const issues = dayRows.filter(r => repHasIssue(r.issues)).length;
   const supplies = dayRows.filter(r => repNeedsSupplies(r.supplies)).length;
 
@@ -4539,7 +4549,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
         </td></tr>
         <tr><td style="padding:6px 22px 14px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-            ${field('Towels', `<strong style="color:${navy};">${num(r.towels)}</strong>`)}
+            ${field('Towels', `<strong style="color:${navy};">${escHtml(repTowelText(r.towels))}</strong>`)}
             ${field('Supplies needed', repNeedsSupplies(r.supplies) ? `<strong>${escHtml(r.supplies)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.supplies) || 'None')}</span>`)}
             ${field('Issues / damages', repHasIssue(r.issues) ? `<strong style="color:${red};">${escHtml(r.issues)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.issues) || 'None')}</span>`)}
             ${field('Full report', link(r.link, 'View report'))}
@@ -4548,7 +4558,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
       </table>`).join('')
     : `<p style="${F}font-size:14px;color:${soft};margin:0;">No cleanings were logged for this day.</p>`;
 
-  const monthTowels = monthRows.reduce((s, r) => s + (Number(r.towels) || 0), 0);
+  const monthTowels = monthRows.reduce((s, r) => s + repTowelCount(r.towels), 0);
   const th = (t, align, w) => `<td align="${align || 'left'}"${w ? ` width="${w}"` : ''} style="${F}font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#ffffff;padding:13px 14px;background:${navy};">${t}</td>`;
   const monthBody = monthRows.map((r, i) => {
     const today = r.date === iso;
@@ -4559,13 +4569,13 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
     return `<tr>
       <td style="${td}white-space:nowrap;${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(repShortDate(r.date))}</td>
       <td style="${td}${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(r.property)}</td>
-      <td align="center" style="${td}">${num(r.towels)}</td>
+      <td align="center" style="${td}">${escHtml(repTowelText(r.towels))}</td>
       <td style="${td}">${sup}</td>
       <td style="${td}">${status}</td>
       <td align="right" style="${td}">${link(r.link, 'View')}</td></tr>`;
   }).join('');
   const monthTable = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${hair};border-radius:14px;overflow:hidden;background:${paper};">
-      <tr>${th('Date', '', '13%')}${th('Property', '', '19%')}${th('Towels', 'center', '11%')}${th('Supplies', '', '22%')}${th('Issues', '', '25%')}${th('', 'right', '10%')}</tr>
+      <tr>${th('Date', '', '12%')}${th('Property', '', '18%')}${th('Towels', 'center', '20%')}${th('Supplies', '', '19%')}${th('Issues', '', '21%')}${th('', 'right', '10%')}</tr>
       ${monthBody}
       <tr><td colspan="2" style="${F}font-size:13px;color:${navy};font-weight:700;padding:15px 14px;background:${sand};border-top:2px solid ${gold};">${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'} so far</td>
           <td align="center" style="${SERIF}font-size:16px;color:${navy};padding:15px 14px;background:${sand};border-top:2px solid ${gold};">${monthTowels}</td>
@@ -4608,9 +4618,9 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
   const text = [
     String(message || '').trim(), '',
     `${c.name} cleaning report: ${repLongDate(iso)}`,
-    ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${num(r.towels)} towels; supplies: ${blank(r.supplies) || 'None'}; issues: ${blank(r.issues) || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
+    ...(dayRows.length ? dayRows.map(r => `- ${r.property}: ${repTowelPhrase(r.towels)}; supplies: ${blank(r.supplies) || 'None'}; issues: ${blank(r.issues) || 'None'}${repSafeLink(r.link) ? '; report: ' + repSafeLink(r.link) : ''}`) : ['No cleanings were logged for this day.']),
     '', `${repMonthLabel(iso)}: ${monthRows.length} cleaning${monthRows.length === 1 ? '' : 's'}, ${monthTowels} towels so far`,
-    ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${num(r.towels)} towels; issues: ${blank(r.issues) || 'None'}`),
+    ...monthRows.map(r => `- ${repShortDate(r.date)} ${r.property}: ${repTowelPhrase(r.towels)}; issues: ${blank(r.issues) || 'None'}`),
     '', 'Best regards,', ...REPORT_SIGNATURE
   ].join('\n');
 
@@ -4705,7 +4715,7 @@ async function saveReportRow() {
     date: document.getElementById('rep-row-date').value,
     property: document.getElementById('rep-row-property').value.trim(),
     link: document.getElementById('rep-row-link').value.trim(),
-    towels: document.getElementById('rep-row-towels').value === '' ? '' : Number(document.getElementById('rep-row-towels').value),
+    towels: document.getElementById('rep-row-towels').value.trim(),
     supplies: document.getElementById('rep-row-supplies').value.trim(),
     issues: document.getElementById('rep-row-issues').value.trim()
   };
@@ -4824,7 +4834,7 @@ function openReportGmail() {
 // Change BUILD_ID every time a new version is uploaded to GitHub. Open tabs check the live
 // file now and then; when its BUILD_ID differs, they show a "Refresh" notice so nobody keeps
 // working on an old copy of the system.
-const BUILD_ID = '2026-12-22c';
+const BUILD_ID = '2026-12-26a';
 const VERSION_CHECK_EVERY = 10 * 60 * 1000; // 10 minutes
 
 function showUpdateBanner() {
