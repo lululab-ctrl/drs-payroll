@@ -4494,6 +4494,38 @@ function repTowelCount(v) {
   return (String(v ?? '').match(/\d+(\.\d+)?/g) || []).reduce((s, n) => s + Number(n), 0);
 }
 function repTowelText(v) { return String(v ?? '').trim() || '—'; }
+// Splits "8 bath towels, 8 washcloths and 4 hand towels" into [{ n: 8, label: 'bath towels' }, …].
+// Returns null when the text isn't a simple list, so it can be shown as typed instead.
+function repTowelItems(v) {
+  const t = String(v ?? '').trim();
+  if (!t) return [];
+  if (/^\d+(\.\d+)?$/.test(t)) return [{ n: Number(t), label: 'towels' }];
+  if (!/^\d/.test(t)) return null;
+  const items = (t.match(/\d+(\.\d+)?[^\d]*/g) || []).map(part => {
+    const m = part.match(/^(\d+(?:\.\d+)?)(?:\s*x)?\s+([\s\S]*)$/i);
+    if (!m) return null;
+    const label = m[2].replace(/[\s,;+&\/.\-]+$/, '').replace(/[\s,;]+and$/i, '').replace(/\s+/g, ' ').trim();
+    if (!label || label.split(' ').length > 4 || /[():]|\b(for|of|per|in|at|to|the|from|with)\b/i.test(label)) return null;
+    return { n: Number(m[1]), label };
+  });
+  return items.includes(null) ? null : items;
+}
+// Adds the same kind of towel together across properties; null if any entry isn't a simple list.
+function repTowelBreakdown(rows) {
+  const kinds = new Map();
+  for (const r of rows) {
+    const items = repTowelItems(r.towels);
+    if (!items) return null;
+    items.forEach(({ n, label }) => {
+      const key = label.toLowerCase().replace(/s$/, '');
+      const k = kinds.get(key) || { n: 0, label };
+      k.n += n;
+      if (/s$/i.test(label)) k.label = label;
+      kinds.set(key, k);
+    });
+  }
+  return [...kinds.values()];
+}
 function repTowelPhrase(v) {
   const t = repTowelText(v);
   return /^\d+(\.\d+)?$/.test(t) ? `${t} towel${Number(t) === 1 ? '' : 's'}` : (t === '—' ? 'towels not noted' : t);
@@ -4521,6 +4553,16 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
   const link = (u, label) => { const s = repSafeLink(u); return s ? `<a href="${escHtml(s)}" style="${F}color:${navy};font-weight:700;text-decoration:none;white-space:nowrap;border-bottom:1px solid ${gold};padding-bottom:1px;">${label}</a>` : `<span style="color:${faint};white-space:nowrap;">No link</span>`; };
 
   const towels = dayRows.reduce((s, r) => s + repTowelCount(r.towels), 0);
+  const kinds = repTowelBreakdown(dayRows) || [];
+  const showKinds = kinds.some(k => !/^towels?$/i.test(k.label));
+  // Each kind stays on one line; the list wraps between kinds, never inside one
+  const towelCell = (v, sep) => {
+    const items = repTowelItems(v);
+    return items && items.length > 1
+      ? items.map(k => `<span style="white-space:nowrap;">${k.n} ${escHtml(k.label)}</span>`).join(sep)
+      : escHtml(repTowelText(v));
+  };
+  const dot = ` <span style="color:${gold};">&bull;</span> `;
   const issues = dayRows.filter(r => repHasIssue(r.issues)).length;
   const supplies = dayRows.filter(r => repNeedsSupplies(r.supplies)).length;
 
@@ -4549,7 +4591,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
         </td></tr>
         <tr><td style="padding:6px 22px 14px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
-            ${field('Towels', `<strong style="color:${navy};">${escHtml(repTowelText(r.towels))}</strong>`)}
+            ${field('Towels', `<strong style="color:${navy};">${towelCell(r.towels, dot)}</strong>`)}
             ${field('Supplies needed', repNeedsSupplies(r.supplies) ? `<strong>${escHtml(r.supplies)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.supplies) || 'None')}</span>`)}
             ${field('Issues / damages', repHasIssue(r.issues) ? `<strong style="color:${red};">${escHtml(r.issues)}</strong>` : `<span style="color:${soft};">${escHtml(blank(r.issues) || 'None')}</span>`)}
             ${field('Full report', link(r.link, 'View report'))}
@@ -4569,7 +4611,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
     return `<tr>
       <td style="${td}white-space:nowrap;${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(repShortDate(r.date))}</td>
       <td style="${td}${today ? `font-weight:700;color:${navy};` : ''}">${escHtml(r.property)}</td>
-      <td align="center" style="${td}">${escHtml(repTowelText(r.towels))}</td>
+      <td align="center" style="${td}">${towelCell(r.towels, '<br>')}</td>
       <td style="${td}">${sup}</td>
       <td style="${td}">${status}</td>
       <td align="right" style="${td}">${link(r.link, 'View')}</td></tr>`;
@@ -4595,7 +4637,7 @@ function buildReportEmail(client, iso, message, dayRows, monthRows) {
       <tr><td style="padding:0 38px 8px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;background:${sand};border-radius:14px;"><tr>
           ${stat(dayRows.length, dayRows.length === 1 ? 'Property cleaned' : 'Properties cleaned')}${stat(towels, 'Towels')}${stat(issues, issues === 1 ? 'Issue reported' : 'Issues reported', true)}
-        </tr></table>
+        </tr>${showKinds ? `<tr><td colspan="3" align="center" style="${F}font-size:13px;line-height:1.9;color:${navy};padding:12px 20px 13px;border-top:1px solid ${gold};">${kinds.map(k => `<span style="white-space:nowrap;"><strong>${k.n}</strong> ${escHtml(k.label)}</span>`).join(dot)}</td></tr>` : ''}</table>
         ${supplies ? `<p style="${F}font-size:13px;color:${red};margin:12px 0 0;">Supplies are needed at ${supplies} ${supplies === 1 ? 'property' : 'properties'}.</p>` : ''}
       </td></tr>
       <tr><td style="padding:32px 38px 6px;">
@@ -4834,7 +4876,7 @@ function openReportGmail() {
 // Change BUILD_ID every time a new version is uploaded to GitHub. Open tabs check the live
 // file now and then; when its BUILD_ID differs, they show a "Refresh" notice so nobody keeps
 // working on an old copy of the system.
-const BUILD_ID = '2026-12-26a';
+const BUILD_ID = '2026-12-26b';
 const VERSION_CHECK_EVERY = 10 * 60 * 1000; // 10 minutes
 
 function showUpdateBanner() {
